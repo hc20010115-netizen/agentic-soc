@@ -1,54 +1,52 @@
-# 架构
+# Architecture
 
-## 分层
+## Layers
 
-| 层 | 职责 | 不做什么 |
+| layer | responsibility | does not |
 |---|---|---|
-| 采集 | 读 eve.json（未来：pcap / 实时） | 不做判断 |
-| 归一化 | 统一字段、清洗不可信字符 | 不做聚合 |
-| 聚合 | 源 + 规则族 + 时间窗 → case | 不打分 |
-| 研判 | 模型输出结构化 verdict | 不执行动作 |
-| 策略 | 白名单、动作白名单、速率 | 不判断威胁 |
-| 执行 | 生成 nftables 命令，默认 dry-run | 不自己决定封谁 |
-| 账本 | 哈希链记录每一步 | 不可修改 |
+| ingest | read eve.json (later: pcap, then live) | make any judgement |
+| normalize | unify fields, sanitize untrusted text | aggregate |
+| aggregate | source + rule family + window into cases | score |
+| triage | model produces a structured verdict | execute anything |
+| policy | whitelist, action allowlist, rate limit | assess threat |
+| enforce | build nftables commands, dry-run by default | decide who to block |
+| ledger | hash-chain every step | mutate |
 
-分层的目的只有一个：**每层都能单独测试，且失败时不扩大影响面。**
-模型层坏掉，流水线降级为 `needs_review`，不会误封；执行层坏掉，只影响处置不影响研判。
+The point of the split is narrow: **every layer is testable in isolation, and a failure in one does not widen the blast radius of another.**
+If the model layer fails, the pipeline degrades to `needs_review` and nothing is blocked. If the enforcement layer fails, triage still runs.
 
-## 为什么聚合在这个位置
+## Why aggregation sits before the model
 
-聚合放在模型之前，有三个理由：
+1. **Cost.** One call per case instead of one call per alert. The 29:1 compression ratio is a cost ratio.
+2. **Semantics.** Alerts sharing a source, family and window share one conclusion. Judging them separately produces contradictions like "same scanner, 14 malicious and 6 benign".
+3. **Injection surface.** What enters the prompt is statistics plus a few representative samples, not hundreds of raw lines. The number of bytes an attacker can place in context is structurally reduced.
 
-1. **成本**：一条 case 一次调用，而不是一条告警一次调用。压缩比 29:1 直接就是成本比。
-2. **语义**：同源同族同窗口的告警共享同一个结论。分开判会出现「同一台扫描器，14 条判恶意 6 条判良性」这种自相矛盾的输出。
-3. **注入面**：聚合后进入 prompt 的是「统计 + 少量代表样本」，而不是几百条原始行。攻击者能塞进上下文的字节数被结构性压掉了。
+## Window size tradeoff
 
-## 窗口大小的取舍
+Default is 300 seconds. Too short splits one scan into many cases; too long merges unrelated events.
+Tune against real baselines. Slow scans (one port per hour) need sliding windows or per-source accumulation over days; that is a known gap, not an oversight.
 
-默认 300 秒。窗口太短会把一次扫描拆成多个 case，太长会把两个不相关的事件糊在一起。
-真实环境按流量基线调，慢速扫描（每小时一个端口）需要滑窗或按源长期累积，当前实现没做，这是一个明确的已知缺口。
+## Extension points
 
-## 扩展点
+- **New data source:** `normalize.py` only has to produce `Alert`; nothing downstream changes.
+- **New model:** implement `judge(user_block) -> dict`. `DeepSeekLLM` is about twenty lines.
+- **New executor:** `enforce.apply()` is the only side-effecting exit and takes an injectable runner, so tests never shell out.
+- **Enrichment:** `Case.asset_tags` exists for asset and reputation lookups; not wired to any source yet.
 
-- **换数据源**：`normalize.py` 只要产出 `Alert`，下游不用改。
-- **换模型**：实现 `judge(user_block) -> dict` 即可，`DeepSeekLLM` 就是 20 行。
-- **换执行器**：`enforce.apply()` 是唯一副作用出口，测试里替换 runner 即可。
-- **加富化**：`enrich`（资产标签、IP 信誉）预留了 `Case.asset_tags` 字段，未接外部查询。
-
-## 一次完整的数据流
+## One pass through the pipeline
 
 ```
-eve.json 一行
-  → normalize_eve()          字段清洗、时间戳解析、非 alert 事件直接丢弃
-  → Alert
-  → aggregate(300s)          分桶、排序、生成确定性 case_id（sha1 前 12 位）
-  → Case
-  → build_user_block()       只取规则名/类别/严重度/端口/UA/DNS，截断后围栏
-  → LLM.judge()              一次调用，输出 JSON
-  → validate_verdict()       枚举校验、区间夹取、超长截断
-  → Policy.evaluate()        白名单 → 动作白名单 → 速率
-  → enforce.apply()          dry-run 时只打印命令
-  → Ledger.append()          写入 prev_hash + hash
+one eve.json line
+  -> normalize_eve()          sanitize fields, parse timestamp, drop non-alert events
+  -> Alert
+  -> aggregate(300s)          bucket, sort, derive a deterministic case_id (sha1, first 12 hex)
+  -> Case
+  -> build_user_block()       only rule name, category, severity, ports, UA, DNS; truncated and fenced
+  -> LLM.judge()              single call, JSON out
+  -> validate_verdict()       enum check, clamp, truncate
+  -> Policy.evaluate()        whitelist -> action allowlist -> rate
+  -> enforce.apply()          dry-run prints the command
+  -> Ledger.append()          writes prev_hash + hash
 ```
 
-`case_id` 由 `(src_ip, family, window_start)` 哈希得到，同样的输入永远得到同样的 id，重跑可对齐、可去重。
+`case_id` is a hash of `(src_ip, family, window_start)`, so identical input always yields the identical id. That makes runs alignable and deduplicatable.

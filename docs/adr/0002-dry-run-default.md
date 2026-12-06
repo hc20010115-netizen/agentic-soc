@@ -1,31 +1,30 @@
-# ADR 0002：处置默认 dry-run
+# ADR 0002: Response defaults to dry-run
 
-状态：已采纳
+Status: accepted
 
-## 背景
+## Context
 
-「AI 自动封禁」是最有吸引力的卖点，也是最容易造成事故的地方。
-误封一次自家出口 IP 或 CDN 段，损失远大于漏封一个扫描器。
+"AI blocks attackers automatically" is the most attractive demo and the easiest way to cause an outage. One wrongly blocked egress IP or CDN range costs far more than one missed scanner.
 
-## 决定
+## Decision
 
-- 默认 dry-run，只有显式 `--enforce` 才真调 nftables。
-- 白名单优先于一切。
-- 只接受三个动作：none / block_1h / block_24h。不接受自定义时长、不接受网段、不接受永久规则。
-- 每小时封禁上限 10 次。
-- 每条封禁带 timeout，`nft flush set` 一键清空。
+- Dry-run by default; only an explicit `--enforce` touches nftables.
+- The whitelist outranks everything, including the model.
+- Three actions only: `none`, `block_1h`, `block_24h`. No custom durations, no CIDR blocks, no permanent rules.
+- Hourly block cap of 10.
+- Every block carries a timeout; `nft flush set` clears all of them.
 
-## 理由
+## Rationale
 
-1. 封禁的收益是概率性的（挡掉一个扫描器），代价是确定性的（如果是自己人，服务立刻不可用）。
-2. 先跑 dry-run 收集「agent 想封谁」，人工标注后才能算出处置准确率——这个数字比任何自动化演示都有说服力。
-3. 三个动作的枚举本身就是护栏：模型无法表达「封掉一个网段」这种危险意图。
+1. Blocking has a probabilistic benefit (stop one scanner) and a certain cost (if it is your own host, the service is down immediately).
+2. Running dry-run first yields the list of "who the agent wanted to block". Only after human labelling does the action-accuracy number exist, and that number is worth more than any automation demo.
+3. The three-value action enum is itself a guardrail: the model has no vocabulary to express "block an entire subnet".
 
-## 代价
+## Consequences
 
-- 真护网场景下响应慢一拍，需要人工确认。
-- 需要额外的人工标注工作才能体现价值。
+- Slower response in a real defence scenario; a human has to confirm.
+- The value only appears after labelling work.
 
-## 结论
+## Conclusion
 
-接受。想自动化就显式打开，并接受后果。
+Accepted. Automation is opt-in and the consequences are explicit.

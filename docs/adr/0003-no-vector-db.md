@@ -1,28 +1,28 @@
-# ADR 0003：不上向量库 / 不做 RAG
+# ADR 0003: No vector database, no RAG (v1)
 
-状态：已采纳（第一版）
+Status: accepted for v1
 
-## 背景
+## Context
 
-同类项目常见做法是把 ATT&CK 知识、历史案例灌进向量库做 RAG，让模型「检索后判断」。
+Comparable projects embed ATT&CK knowledge and past cases into a vector store and let the model retrieve before judging.
 
-## 决定
+## Decision
 
-第一版不做。ATT&CK 技术号由模型直接输出，历史 case 靠账本 grep。
+Not in v1. ATT&CK technique ids come straight from the model; past cases are found by grepping the ledger.
 
-## 理由
+## Rationale
 
-1. **样本量**：第一版是单机、合成数据、24 个 case。给 24 个 case 建向量索引，检索质量不如直接把字段全塞进上下文。
-2. **可解释性**：RAG 输出的证据是「相似片段」，在安全场景里不是证据。规则命中的字段才是。
-3. **失败模式**：检索错一个片段，模型就基于错误上下文得出结论，而且这个错误很难在日志里看出来。没到需要它的规模之前，不值得引入这类失败模式。
-4. **依赖**：纯 stdlib 是刻意的约束，任何人 clone 就能跑。
+1. **Sample size.** v1 is single-machine, synthetic, 24 cases. An index over 24 cases retrieves worse than putting every field in context.
+2. **Explainability.** A retrieved "similar snippet" is not evidence in a security context. A matched rule field is.
+3. **Failure mode.** One bad retrieval poisons the conclusion, and that error is nearly invisible in logs. Not worth adopting before the scale justifies it.
+4. **Dependencies.** Sticking to the standard library is deliberate: anyone can clone and run it.
 
-## 什么时候推翻
+## When to revisit
 
-- case 量到几千条、需要跨 case 关联时
-- 需要「这个 IP 三个月前做过什么」这类历史检索时
-- 那时优先用结构化查询（SQLite / Loki），而不是向量相似度
+- Case volume in the thousands where cross-case correlation matters
+- Historical questions like "what did this IP do three months ago"
+- Even then, prefer structured queries (SQLite, Loki) over vector similarity
 
-## 结论
+## Conclusion
 
-接受。写进 roadmap 而不是现在就做。
+Accepted. Recorded on the roadmap rather than built now.

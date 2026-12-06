@@ -1,28 +1,28 @@
-# ADR 0001：检测不交给模型
+# ADR 0001: Detection stays out of the model
 
-状态：已采纳
+Status: accepted
 
-## 背景
+## Context
 
-最直觉的做法是把原始日志喂给模型，让它判断有没有攻击。这样代码最少、demo 最唬人。
+The intuitive approach is to feed raw logs to a model and ask whether they are malicious. Least code, best demo.
 
-## 决定
+## Decision
 
-检测由确定性规则（Suricata 签名 / Sigma 规则）负责。模型只在已确认的信号之上做研判：是谁、多严重、要不要动。
+Detection belongs to deterministic rules (Suricata signatures, Sigma rules). The model only triages signals that are already known to be suspicious: who, how bad, and whether to act.
 
-## 理由
+## Rationale
 
-1. **可复现**：规则漏检，加一条规则就修好了。模型漏检，你没法定位、没法回归测试，换个模型甚至换个温度结果就变了。
-2. **成本**：全量流量不可能逐包过模型。聚合后一条 case 一次调用，成本差几个数量级。
-3. **上下文与注入**：原始日志的字节量必然需要截断或摘要，而截断规则本身就是攻击面。只送结构化字段，能把这个面做到最小。
-4. **审计**：安全决策要能回答「为什么」。规则的命中字段是证据，模型的自由文本不是。
+1. **Reproducibility.** A rule miss is fixed by adding a rule. A model miss cannot be located, regression-tested, or even reproduced reliably across models and temperatures.
+2. **Cost.** Full traffic cannot pass through a model per packet. Aggregated, one call per case is orders of magnitude cheaper.
+3. **Context and injection.** Raw logs always need truncation or summarization at the prompt boundary, and that truncation rule is itself an attack surface. Sending only structured fields keeps that surface minimal.
+4. **Auditability.** A security decision must answer "why". A matched rule field is evidence; free-form model prose is not.
 
-## 代价
+## Consequences
 
-- 对未知攻击（0-day）无检测能力，只能靠规则更新。
-- 规则维护是长期成本。
-- 需要对引擎做工程化（这也是这个项目刻意缩小范围、暂不接引擎的原因）。
+- No detection of unknown (zero-day) behaviour beyond what rules cover.
+- Rule maintenance is a permanent cost.
+- The engine has to be operationalized, which is why this project deliberately stops at the input boundary for now.
 
-## 结论
+## Conclusion
 
-接受。项目的价值主张就建立在这个分层上，不推翻。
+Accepted. The project's value proposition rests on this split.
