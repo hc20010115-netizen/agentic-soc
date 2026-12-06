@@ -1,0 +1,10 @@
+[project]
+name = "agentic-soc"
+version = "0.1.0"
+description = "Deterministic detection, LLM triage: a minimal AI SOC pipeline with an auditable decision ledger."
+requires-python = ">=3.11"
+license = { text = "MIT" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

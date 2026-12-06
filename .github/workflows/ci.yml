@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test runner
+        run: python -m pip install --upgrade pip pytest
+
+      - name: Unit tests
+        run: python -m pytest -q
+
+      - name: Generate synthetic sample
+        run: python -m eval.sim --out data/sample/eve.jsonl
+
+      - name: Triage (mock model, dry-run)
+        run: python -m agent.cli triage --input data/sample/eve.jsonl --out results --mock
+
+      - name: Metrics and ledger verification
+        run: python -m eval.report --cases results/cases.jsonl --ledger results/ledger.jsonl
