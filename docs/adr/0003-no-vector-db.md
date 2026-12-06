@@ -1,28 +1,11 @@
-# ADR 0003: No vector database, no RAG (v1)
+# ADR 0003: no vector database, no RAG in v1
 
-Status: accepted for v1
+Accepted for v1.
 
-## Context
+Projects like this one usually embed ATT&CK knowledge and past cases into a vector store so the model can retrieve before judging. I did not.
 
-Comparable projects embed ATT&CK knowledge and past cases into a vector store and let the model retrieve before judging.
+v1 is single machine, synthetic, twenty four cases. An index over twenty four cases retrieves worse than putting every field in context. A retrieved similar snippet is not evidence in a security context, while a matched rule field is. One bad retrieval poisons the conclusion and the error is nearly invisible in the logs. And refusing third party dependencies is deliberate: the thing clones and runs for anyone.
 
-## Decision
+When to revisit: case volume in the thousands, cross case correlation, or questions like what did this address do three months ago. Even then I would try structured queries over SQLite or Loki before vector similarity, because those return values rather than vibes.
 
-Not in v1. ATT&CK technique ids come straight from the model; past cases are found by grepping the ledger.
-
-## Rationale
-
-1. **Sample size.** v1 is single-machine, synthetic, 24 cases. An index over 24 cases retrieves worse than putting every field in context.
-2. **Explainability.** A retrieved "similar snippet" is not evidence in a security context. A matched rule field is.
-3. **Failure mode.** One bad retrieval poisons the conclusion, and that error is nearly invisible in logs. Not worth adopting before the scale justifies it.
-4. **Dependencies.** Sticking to the standard library is deliberate: anyone can clone and run it.
-
-## When to revisit
-
-- Case volume in the thousands where cross-case correlation matters
-- Historical questions like "what did this IP do three months ago"
-- Even then, prefer structured queries (SQLite, Loki) over vector similarity
-
-## Conclusion
-
-Accepted. Recorded on the roadmap rather than built now.
+Recorded on the roadmap instead of built.

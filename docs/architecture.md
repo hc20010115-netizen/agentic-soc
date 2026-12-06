@@ -1,52 +1,13 @@
 # Architecture
 
-## Layers
+Seven layers, each with one job and one thing it is not allowed to do. Ingest reads events and makes no judgement. Normalize unifies fields and sanitizes attacker controlled text. Aggregate turns alerts into cases. Triage gets a structured verdict from a model. Policy decides whether the requested action is permitted. Enforce builds and optionally runs the command. Ledger records everything.
 
-| layer | responsibility | does not |
-|---|---|---|
-| ingest | read eve.json (later: pcap, then live) | make any judgement |
-| normalize | unify fields, sanitize untrusted text | aggregate |
-| aggregate | source + rule family + window into cases | score |
-| triage | model produces a structured verdict | execute anything |
-| policy | whitelist, action allowlist, rate limit | assess threat |
-| enforce | build nftables commands, dry-run by default | decide who to block |
-| ledger | hash-chain every step | mutate |
+The reason for the split is blast radius. If the model layer fails, the pipeline degrades to needs_review and nothing is blocked. If enforcement fails, triage still works. Each layer is testable on its own, which is why the whole thing runs in CI with no engines and no keys.
 
-The point of the split is narrow: **every layer is testable in isolation, and a failure in one does not widen the blast radius of another.**
-If the model layer fails, the pipeline degrades to `needs_review` and nothing is blocked. If the enforcement layer fails, triage still runs.
+Aggregation sits before the model for three reasons. Cost, because one call per case is not one call per alert and the 29 to 1 ratio is a cost ratio. Semantics, because alerts from one source, one family, one window share one conclusion, and judging them separately produces output like same scanner, fourteen malicious, six benign. Injection surface, because what reaches the prompt is statistics plus a few representative samples instead of hundreds of raw lines, which bounds how many bytes an attacker gets into context.
 
-## Why aggregation sits before the model
+Window size is 300 seconds by default. Too short and one scan becomes five cases. Too long and unrelated events merge. Slow scans, one port an hour, would need a sliding window or per source accumulation across days. That is a known gap, not something the code pretends to handle.
 
-1. **Cost.** One call per case instead of one call per alert. The 29:1 compression ratio is a cost ratio.
-2. **Semantics.** Alerts sharing a source, family and window share one conclusion. Judging them separately produces contradictions like "same scanner, 14 malicious and 6 benign".
-3. **Injection surface.** What enters the prompt is statistics plus a few representative samples, not hundreds of raw lines. The number of bytes an attacker can place in context is structurally reduced.
+Extension points are deliberate. A new data source only has to produce Alert, because nothing downstream reads eve.json. A new model only has to implement judge(user_block) and return a dict, which is roughly twenty lines for DeepSeekLLM. A new executor replaces enforce.apply, which takes an injectable runner so tests never shell out. Case.asset_tags exists for asset and reputation enrichment and is currently always empty.
 
-## Window size tradeoff
-
-Default is 300 seconds. Too short splits one scan into many cases; too long merges unrelated events.
-Tune against real baselines. Slow scans (one port per hour) need sliding windows or per-source accumulation over days; that is a known gap, not an oversight.
-
-## Extension points
-
-- **New data source:** `normalize.py` only has to produce `Alert`; nothing downstream changes.
-- **New model:** implement `judge(user_block) -> dict`. `DeepSeekLLM` is about twenty lines.
-- **New executor:** `enforce.apply()` is the only side-effecting exit and takes an injectable runner, so tests never shell out.
-- **Enrichment:** `Case.asset_tags` exists for asset and reputation lookups; not wired to any source yet.
-
-## One pass through the pipeline
-
-```
-one eve.json line
-  -> normalize_eve()          sanitize fields, parse timestamp, drop non-alert events
-  -> Alert
-  -> aggregate(300s)          bucket, sort, derive a deterministic case_id (sha1, first 12 hex)
-  -> Case
-  -> build_user_block()       only rule name, category, severity, ports, UA, DNS; truncated and fenced
-  -> LLM.judge()              single call, JSON out
-  -> validate_verdict()       enum check, clamp, truncate
-  -> Policy.evaluate()        whitelist -> action allowlist -> rate
-  -> enforce.apply()          dry-run prints the command
-  -> Ledger.append()          writes prev_hash + hash
-```
-
-`case_id` is a hash of `(src_ip, family, window_start)`, so identical input always yields the identical id. That makes runs alignable and deduplicatable.
+One pass through the system goes like this. A line of eve.json hits normalize_eve, which sanitizes fields, parses the timestamp and drops anything that is not an alert event. Alerts are bucketed on source IP, rule family and time window, sorted, and given a case id that is a hash of those three values, so identical input always produces the identical id. build_user_block takes only rule name, category, severity, ports, user agent and DNS name, truncates them and fences the result. The model returns JSON once. validate_verdict checks the enums, clamps confidence, truncates evidence. Policy runs whitelist, then action allowlist, then rate limit. Enforcement is a printed command unless asked otherwise. Then the ledger appends with prev_hash and hash.
