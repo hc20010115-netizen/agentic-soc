@@ -88,4 +88,4 @@ If I keep working on it: feed the input layer from a real pcap replay, extend ev
 
 Decision records live in docs/adr: why detection stays out of the model, why dry-run is the default, and why there is no vector database.
 
-MIT licensed.
+Apache 2.0 licensed, to match the LICENSE file already in this repository.
