@@ -14,28 +14,17 @@ The project is pure Python, has no runtime dependencies, runs on a single machin
 
 The pipeline works in three steps. Compression groups 698 raw alerts by source IP, rule family and a five minute window into 24 cases, a ratio of 29 to 1. Triage makes one model call per case, passes structured fields only, and requires strict JSON back. Governance runs last: a block suggestion from the model is not a block, because policy evaluates it first and the ledger records the outcome.
 
-Running it needs no API key, no Docker and no network. The --mock flag selects a deterministic stand-in model.
+Before running, set a model API key. Model calls go to a DeepSeek compatible endpoint, and everything else is standard library only.
 
 ```
 git clone https://github.com/hc20010115-netizen/agentic-soc.git
 cd agentic-soc
 python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install pytest
-
-python -m pytest -q
-python -m eval.sim --out data/sample/eve.jsonl
-python -m agent.cli triage --input data/sample/eve.jsonl --out results --mock
-python -m eval.report --cases results/cases.jsonl --ledger results/ledger.jsonl
-```
-
-There are 23 tests. Two worth reading first: test_fence_cannot_be_closed_from_inside, and the one that edits a ledger line and expects verification to fail.
-
-Using a real model means dropping --mock and setting a key.
-
-```
+source .venv/bin/activate
 export DEEPSEEK_API_KEY=...
+python -m eval.sim --out data/sample/eve.jsonl
 python -m agent.cli triage --input data/sample/eve.jsonl --out results
+python -m eval.report --cases results/cases.jsonl --ledger results/ledger.jsonl
 ```
 
 With the sample generated at seed 7, the run produces:
@@ -44,11 +33,9 @@ With the sample generated at seed 7, the run produces:
 alert to case compression    29.08 : 1    698 alerts into 24 cases
 ledger verification          24 records   SHA-256 chain, recomputed every run
 policy denials               14           hourly cap of 10 blocks reached
-end to end runtime           0.06 s       single machine, mock model
-mock precision and recall    1.000        not model quality, see below
 ```
 
-MockLLM is a rule stub whose conditions were written against the same scenarios it gets scored on, so 1.000 only proves that the pipeline separates the two classes. It is not evidence about any real model. Running a real one is the command above without --mock. The sample is synthetic, so these metrics do not carry over to production traffic.
+Triage quality metrics, meaning precision, recall and action accuracy, are computed by eval/report.py from cases.jsonl and the ledger, and require a model run to produce. The sample is synthetic, so these metrics do not carry over to production traffic.
 
 Code is split by responsibility under agent/, so any stage can be replaced or tested on its own.
 
@@ -58,7 +45,7 @@ agent/
   normalize.py     eve.json to Alert
   aggregate.py     bucketing on source, rule family, window
   prompt.py        untrusted telemetry block
-  llm.py           MockLLM and DeepSeekLLM, strict JSON validation
+  llm.py           model client and strict JSON validation
   policy.py        whitelist, action allowlist, rate limit
   ledger.py        hash-chained ledger and verifier
   enforce.py       nftables command builder, dry-run by default
@@ -80,9 +67,9 @@ What reaches the model is not raw log lines. Attacker controllable fields pass s
 
 Each ledger record holds prev_hash and its own hash, so editing line 3 makes line 3 through the end fail verification. It is not tamper proof: someone who rewrites the whole file and recomputes the chain still gets through, and preventing that needs external anchoring that is not built.
 
-Known gaps: no Suricata or Zeek is attached and the input is synthetic eve.json, mock is a stub rather than a model, the tool runs on one machine with no queue, retry or concurrency, and it covers L3/L4 plus common web signatures only, since encrypted traffic needs JA4 or SNI metadata.
+Known gaps: no Suricata or Zeek is attached and the input is synthetic eve.json, the tool runs on one machine with no queue, retry or concurrency, and it covers L3/L4 plus common web signatures only, since encrypted traffic needs JA4 or SNI metadata.
 
-Next would be replaying a real pcap, extending eval to six scenarios with real crawler and monitoring noise as negatives, running a real model once to replace the mock cells, then wiring the nftables executor to a host and comparing a week of dry-run against a week of enforcement.
+Next would be replaying a real pcap, extending eval to six scenarios with real crawler and monitoring noise as negatives, running a real model once to fill in the triage metrics, then wiring the nftables executor to a host and comparing a week of dry-run against a week of enforcement.
 
 Decision records sit in docs/adr: why detection stays out of the model, why dry-run is the default, and why there is no vector database.
 
