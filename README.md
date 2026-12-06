@@ -5,11 +5,11 @@ A small SOC pipeline built around one question: how little machinery does it tak
 The rule it runs on is simple. Deterministic detection decides whether something happened. The model only decides who it was, how bad it is, and whether to act. Response defaults to dry-run, and every decision goes into a hash-chained ledger.
 
 ```
-eve.jsonl --normalize--> Alert --aggregate--> Case --prompt--> LLM
-                                                |
-                                                +--> validate_verdict
-                                                +--> Policy (whitelist, rate, action allowlist)
-                                                +--> Ledger (SHA-256 chain)
+eve.jsonl -> normalize -> Alert -> aggregate -> Case -> prompt -> LLM
+                                                                    |
+                                    validate_verdict <- strict JSON -+
+                                            |
+                        Policy (whitelist, rate, action) -> Ledger (SHA-256 chain)
 ```
 
 Status: portfolio project. Pure Python, no runtime dependencies, one machine, no IDS engine bundled. Every number below comes from a synthetic sample, and the generator ships in the repo so you can reproduce it.
