@@ -1,5 +1,7 @@
 # agentic-soc
 
+Chinese version: [README.zh-CN.md](README.zh-CN.md)
+
 A small SOC pipeline built around one question: how little machinery does it take to make an LLM useful in alert triage without letting it touch the network.
 
 The rule it runs on is simple. Deterministic detection decides whether something happened. The model only decides who it was, how bad it is, and whether to act. Response defaults to dry-run, and every decision goes into a hash-chained ledger.
