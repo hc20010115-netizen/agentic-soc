@@ -14,7 +14,7 @@ import time
 from .aggregate import aggregate
 from .enforce import apply, block_command
 from .ledger import Ledger, verify
-from .llm import DeepSeekLLM, MockLLM
+from .llm import MockLLM, OpenAICompatLLM
 from .normalize import normalize_eve
 from .policy import Policy
 from .prompt import build_user_block
@@ -50,7 +50,7 @@ def run(input_path: str, out_dir: str, window: int, use_mock: bool, enforce: boo
     alerts = load_alerts(input_path)
     cases = aggregate(alerts, window)
 
-    client = MockLLM() if use_mock else DeepSeekLLM()
+    client = MockLLM() if use_mock else OpenAICompatLLM()
     policy = Policy()
     ledger = Ledger(ledger_path)
 

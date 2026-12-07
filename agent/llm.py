@@ -143,7 +143,7 @@ class MockLLM:
         )
 
 
-class DeepSeekLLM:
+class OpenAICompatLLM:
     """Real client for any OpenAI-compatible chat completions endpoint.
 
     Same interface as MockLLM. Endpoint, model name and key all come from the
@@ -156,10 +156,7 @@ class DeepSeekLLM:
         self.base_url = (base_url or os.environ.get("OPENAI_BASE_URL", "")).strip()
         self.timeout = timeout
         self.name = f"openai-compatible:{self.model or 'unset'}"
-        self.api_key = (
-            os.environ.get("OPENAI_API_KEY", "").strip()
-            or os.environ.get("DEEPSEEK_API_KEY", "").strip()
-        )
+        self.api_key = os.environ.get("OPENAI_API_KEY", "").strip()
 
     def judge(self, user_block: str, system_prompt: str = "") -> dict:
         from .prompt import SYSTEM_PROMPT
