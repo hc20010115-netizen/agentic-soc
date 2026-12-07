@@ -14,7 +14,7 @@ Pure Python, no runtime dependencies, runs on a single host, and does not bundle
 
 The pipeline has three stages. Compression groups 698 raw alerts by source IP, rule family and a five-minute window into 24 cases, a 29:1 reduction. Triage makes one model call per case, passes structured fields only, and requires strict JSON back. Response runs last: a block suggestion from the model is not a block until policy approves it, and the ledger records the outcome.
 
-Set a model API key before running. Model calls go to a DeepSeek-compatible endpoint; everything else uses the standard library only.
+Set a model API key before running. Requests go to the OpenAI-compatible Chat Completions API, with api.deepseek.com and deepseek-flash as defaults; everything else uses the standard library only.
 
 ```
 git clone https://github.com/hc20010115-netizen/agentic-soc.git

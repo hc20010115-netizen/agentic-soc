@@ -14,7 +14,7 @@ eve.jsonl -> 归一化 -> Alert -> 聚合 -> Case -> prompt -> LLM -> validate_v
 
 流水线分三步。压缩阶段按源 IP、规则族和五分钟时间窗，把 698 条原始告警归并为 24 个 case，压缩比 29:1。研判阶段每个 case 调用一次模型，只传结构化字段，要求返回严格 JSON。治理阶段，模型的封禁建议不等于执行封禁：先过 policy，再记入账本。
 
-运行前配置模型 API key，模型调用走 DeepSeek 兼容接口，其余只用标准库。
+运行前配置模型 API key。请求走 OpenAI 兼容的 Chat Completions 接口，默认端点 api.deepseek.com、模型 deepseek-flash；其余只用标准库。
 
 ```
 git clone https://github.com/hc20010115-netizen/agentic-soc.git
