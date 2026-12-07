@@ -144,19 +144,32 @@ class MockLLM:
 
 
 class DeepSeekLLM:
-    """Real client. Same interface as MockLLM, so the pipeline is unchanged."""
+    """Real client for any OpenAI-compatible chat completions endpoint.
 
-    def __init__(self, model: str = "deepseek-flash", timeout: int = 60):
-        self.model = model
+    Same interface as MockLLM. Endpoint, model name and key all come from the
+    environment; a missing value raises rather than falling back to a vendor
+    default, so no endpoint is baked into the source.
+    """
+
+    def __init__(self, model: str = "", base_url: str = "", timeout: int = 60):
+        self.model = model or os.environ.get("OPENAI_MODEL", "").strip()
+        self.base_url = (base_url or os.environ.get("OPENAI_BASE_URL", "")).strip()
         self.timeout = timeout
-        self.name = f"deepseek:{model}"
-        self.api_key = os.environ.get("DEEPSEEK_API_KEY", "")
+        self.name = f"openai-compatible:{self.model or 'unset'}"
+        self.api_key = (
+            os.environ.get("OPENAI_API_KEY", "").strip()
+            or os.environ.get("DEEPSEEK_API_KEY", "").strip()
+        )
 
     def judge(self, user_block: str, system_prompt: str = "") -> dict:
         from .prompt import SYSTEM_PROMPT
 
         if not self.api_key:
-            raise RuntimeError("DEEPSEEK_API_KEY is not set")
+            raise RuntimeError("no API key: set OPENAI_API_KEY")
+        if not self.base_url:
+            raise RuntimeError("no endpoint: set OPENAI_BASE_URL")
+        if not self.model:
+            raise RuntimeError("no model: set OPENAI_MODEL")
 
         body = json.dumps(
             {
@@ -170,8 +183,12 @@ class DeepSeekLLM:
             }
         ).encode("utf-8")
 
+        url = self.base_url.rstrip("/")
+        if not url.endswith("/chat/completions"):
+            url += "/chat/completions"
+
         request = urllib.request.Request(
-            "https://api.deepseek.com/chat/completions",
+            url,
             data=body,
             headers={
                 "Content-Type": "application/json",
